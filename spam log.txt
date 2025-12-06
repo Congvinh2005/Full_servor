@@ -1,0 +1,126 @@
+
+#include <Servo.h>
+
+Servo myservo;
+
+// --- MODE IN/OUT ---
+bool modeIN = true;
+bool lastButton = HIGH;
+
+// --- SERVO THỦ CÔNG (D4) ---
+bool manualServoState = false;    // Bật/tắt servo bằng tay
+bool lastManualBtn = HIGH;
+
+void setup() {
+  Serial.begin(9600);
+
+  myservo.attach(13);
+  myservo.write(0);
+
+  pinMode(5, OUTPUT);
+  pinMode(12, OUTPUT);
+
+  pinMode(6, INPUT_PULLUP);  // Nút đổi IN/OUT
+  pinMode(4, INPUT_PULLUP);  // Nút bật/tắt servo thủ công
+
+  Serial.println("System Ready...");
+}
+
+void beep(int times) {
+  for (int i = 0; i < times; i++) {
+    digitalWrite(12, HIGH);
+    delay(150);
+    digitalWrite(12, LOW);
+    delay(150);
+  }
+}
+
+// =============================================================
+// HÀM MỞ CỔNG (180° → 0°) — KHÔNG ẢNH HƯỞNG SERVO THỦ CÔNG
+// =============================================================
+void openGate() {
+  Serial.println("Door open");
+  myservo.write(180);
+  delay(2000);
+  myservo.write(0);
+
+  // Nếu servo thủ công đang bật → trả về 90° đúng trạng thái
+  if (manualServoState) {
+    myservo.write(90);
+  }
+}
+
+void loop() {
+  bool modeBtn = digitalRead(6);
+  bool manualBtn = digitalRead(4);
+
+  // ------------------------------------------------------------
+  // 1) ĐỔI MODE IN/OUT
+  // ------------------------------------------------------------
+  if (modeBtn == LOW && lastButton == HIGH) {
+    modeIN = !modeIN;
+    Serial.print("MODE CHANGED → ");
+    Serial.println(modeIN ? "IN" : "OUT");
+    delay(200);
+  }
+  lastButton = modeBtn;
+
+  // ------------------------------------------------------------
+  // 2) BẬT/TẮT SERVO THỦ CÔNG (D4)
+  // ------------------------------------------------------------
+  if (manualBtn == LOW && lastManualBtn == HIGH) {
+    manualServoState = !manualServoState;
+
+    Serial.print("MANUAL SERVO → ");
+    Serial.println(manualServoState ? "ON" : "OFF");
+
+    if (manualServoState) myservo.write(180);
+    else myservo.write(0);
+
+    delay(200);
+  }
+  lastManualBtn = manualBtn;
+
+  // ------------------------------------------------------------
+  // 3) CHẾ ĐỘ IN
+  // ------------------------------------------------------------
+  if (modeIN) {
+    digitalWrite(5, LOW);
+
+    if (Serial.available()) {
+      String id = Serial.readStringUntil('\n');
+      id.trim();
+
+      Serial.print("IN - TAG: ");
+      Serial.println(id);
+
+      if (id == "AB123456789A" || id == "123456" || id == "HELLO1") {
+        Serial.println("VALID TAG");
+        beep(1);
+        openGate();
+      } else {
+        Serial.println("INVALID TAG");
+        beep(3);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------
+  // 4) CHẾ ĐỘ OUT
+  // ------------------------------------------------------------
+  else {
+    digitalWrite(5, HIGH);
+    Serial.println("OUT MODE - Scan RFID...");
+
+    if (Serial.available()) {
+      String id = Serial.readStringUntil('\n');
+      id.trim();
+
+      Serial.print("OUT - TAG: ");
+      Serial.println(id);
+
+      openGate();
+    }
+  }
+}
+
